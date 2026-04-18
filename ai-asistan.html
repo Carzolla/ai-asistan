@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Asistan</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background: #0f0f0f;
+    color: #eee;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+
+  /* ===== OVERLAY ===== */
+  #overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 9998;
+    backdrop-filter: blur(3px);
+  }
+
+  /* ===== PANEL ===== */
+  #panel {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 9999;
+    background: #1a1a2e;
+    border: 1.5px solid #7f77dd;
+    border-radius: 24px;
+    padding: 36px 40px 32px;
+    width: 360px;
+    text-align: center;
+    box-shadow: 0 0 60px rgba(127,119,221,0.25);
+  }
+
+  /* ===== GÖZ ===== */
+  .eye-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 24px;
+    margin-bottom: 24px;
+  }
+
+  .eye {
+    width: 56px;
+    height: 36px;
+    background: #0f0f2e;
+    border-radius: 50%;
+    border: 2px solid #7f77dd;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s ease;
+  }
+
+  .pupil {
+    width: 22px;
+    height: 22px;
+    background: #7f77dd;
+    border-radius: 50%;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    transition: all 0.2s ease;
+  }
+
+  .pupil::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    background: rgba(255,255,255,0.6);
+    border-radius: 50%;
+    position: absolute;
+    top: 4px;
+    left: 4px;
+  }
+
+  /* Dinleme animasyonu */
+  @keyframes eyePulse {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    50% { transform: translate(-50%, -50%) scale(1.2); }
+  }
+
+  @keyframes eyeBlink {
+    0%, 90%, 100% { transform: scaleY(1); }
+    95% { transform: scaleY(0.05); }
+  }
+
+  .eye.listening {
+    border-color: #ef9f27;
+    box-shadow: 0 0 12px rgba(239,159,39,0.5);
+  }
+
+  .eye.listening .pupil {
+    background: #ef9f27;
+    animation: eyePulse 0.8s infinite;
+  }
+
+  .eye.active {
+    animation: eyeBlink 3.5s infinite;
+  }
+
+  /* ===== DURUM METİNLERİ ===== */
+  #status-text {
+    font-size: 13px;
+    color: #9f9fcc;
+    margin-bottom: 8px;
+    min-height: 18px;
+    letter-spacing: 0.5px;
+  }
+
+  #command-text {
+    font-size: 15px;
+    color: #eee;
+    font-weight: 500;
+    min-height: 22px;
+    margin-bottom: 20px;
+  }
+
+  /* ===== SES DALGA ===== */
+  #wave-bar {
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 4px;
+    height: 32px;
+    margin-bottom: 20px;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  #wave-bar.active { opacity: 1; }
+
+  .bar {
+    width: 4px;
+    background: #7f77dd;
+    border-radius: 2px;
+    min-height: 4px;
+    transition: height 0.1s ease;
+  }
+
+  /* ===== MİKROFON BUTONU ===== */
+  #mic-btn {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: #7f77dd;
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 16px;
+    transition: all 0.2s ease;
+    box-shadow: 0 4px 20px rgba(127,119,221,0.4);
+  }
+
+  #mic-btn:hover { background: #9f99ee; transform: scale(1.05); }
+  #mic-btn.listening { background: #ef9f27; box-shadow: 0 4px 20px rgba(239,159,39,0.5); }
+
+  #mic-btn svg { width: 28px; height: 28px; fill: white; }
+
+  /* ===== CEVAP KUTUSU ===== */
+  #response-box {
+    background: #111130;
+    border: 1px solid #333355;
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 13px;
+    color: #ccc;
+    text-align: left;
+    line-height: 1.6;
+    min-height: 48px;
+    display: none;
+    margin-top: 8px;
+    max-height: 120px;
+    overflow-y: auto;
+  }
+
+  #response-box.visible { display: block; }
+
+  /* ===== KAPAT BUTONU ===== */
+  #close-btn {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    background: none;
+    border: none;
+    color: #666;
+    font-size: 20px;
+    cursor: pointer;
+    line-height: 1;
+    transition: color 0.2s;
+  }
+  #close-btn:hover { color: #eee; }
+
+  /* ===== ANA TOGGLE BUTONU ===== */
+  #toggle-btn {
+    position: fixed;
+    bottom: 36px;
+    right: 36px;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: #7f77dd;
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 20px rgba(127,119,221,0.5);
+    transition: all 0.25s ease;
+    z-index: 10000;
+  }
+
+  #toggle-btn:hover { transform: scale(1.1); }
+  #toggle-btn.open { background: #e24b4a; box-shadow: 0 4px 20px rgba(226,75,74,0.5); }
+  #toggle-btn svg { width: 26px; height: 26px; fill: white; }
+
+  /* ===== DEMO ALAN ===== */
+  .demo-area {
+    text-align: center;
+    max-width: 340px;
+  }
+
+  .demo-area h1 {
+    font-size: 22px;
+    color: #afa9ec;
+    margin-bottom: 10px;
+    font-weight: 500;
+  }
+
+  .demo-area p {
+    font-size: 14px;
+    color: #888;
+    line-height: 1.7;
+    margin-bottom: 24px;
+  }
+
+  .badge {
+    display: inline-block;
+    background: #1a1a3a;
+    border: 1px solid #333355;
+    border-radius: 20px;
+    padding: 6px 16px;
+    font-size: 12px;
+    color: #afa9ec;
+    margin: 4px;
+  }
+
+  /* ===== CEVAP KONUŞMA BALONU ===== */
+  #speak-indicator {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: #9f9fcc;
+    margin-top: 8px;
+    justify-content: center;
+  }
+  #speak-indicator.visible { display: flex; }
+  .dot-anim { display: flex; gap: 3px; }
+  .dot-anim span {
+    width: 5px; height: 5px;
+    background: #7f77dd;
+    border-radius: 50%;
+    animation: dotBounce 1s infinite;
+  }
+  .dot-anim span:nth-child(2) { animation-delay: 0.2s; }
+  .dot-anim span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes dotBounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+  }
+</style>
+</head>
+<body>
+
+<!-- Demo arka plan -->
+<div class="demo-area">
+  <h1>AI Asistan Demo</h1>
+  <p>Sağ alt köşedeki butona tıklayarak asistanı açın.<br>Mikrofon butonuna basın ve sesli komut verin.</p>
+  <div>
+    <span class="badge">Sesli komut</span>
+    <span class="badge">Ekran gösterimi</span>
+    <span class="badge">Anlık cevap</span>
+  </div>
+</div>
+
+<!-- Karartma overlay -->
+<div id="overlay"></div>
+
+<!-- Asistan paneli -->
+<div id="panel">
+  <button id="close-btn" title="Kapat">×</button>
+
+  <div class="eye-container">
+    <div class="eye active" id="eye-left">
+      <div class="pupil" id="pupil-left"></div>
+    </div>
+    <div class="eye active" id="eye-right">
+      <div class="pupil" id="pupil-right"></div>
+    </div>
+  </div>
+
+  <div id="status-text">Hazır — Mikrofona basın</div>
+  <div id="command-text"></div>
+
+  <div id="wave-bar">
+    <div class="bar" id="b1"></div>
+    <div class="bar" id="b2"></div>
+    <div class="bar" id="b3"></div>
+    <div class="bar" id="b4"></div>
+    <div class="bar" id="b5"></div>
+    <div class="bar" id="b6"></div>
+    <div class="bar" id="b7"></div>
+  </div>
+
+  <button id="mic-btn" title="Konuşmaya başla">
+    <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3zm-1 3a1 1 0 0 1 2 0v8a1 1 0 0 1-2 0V4zM7 10a1 1 0 0 0-2 0 7 7 0 0 0 14 0 1 1 0 0 0-2 0 5 5 0 0 1-10 0zm4 8.93V21h-2a1 1 0 0 0 0 2h6a1 1 0 0 0 0-2h-2v-2.07A7.01 7.01 0 0 0 19 11a1 1 0 0 0-2 0 5 5 0 0 1-10 0 1 1 0 0 0-2 0 7.01 7.01 0 0 0 6 6.93z"/></svg>
+  </button>
+
+  <div id="speak-indicator">
+    <span>Yanıt veriliyor</span>
+    <div class="dot-anim"><span></span><span></span><span></span></div>
+  </div>
+
+  <div id="response-box"></div>
+</div>
+
+<!-- Ana toggle butonu -->
+<button id="toggle-btn" title="Asistanı Aç/Kapat">
+  <svg id="toggle-icon-open" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8zm-1-5h2v2h-2zm0-8h2v6h-2z"/></svg>
+  <svg id="toggle-icon-close" style="display:none" viewBox="0 0 24 24"><path d="M18.36 5.64a1 1 0 0 0-1.41 0L12 10.59 7.05 5.64a1 1 0 0 0-1.41 1.41L10.59 12l-4.95 4.95a1 1 0 1 0 1.41 1.41L12 13.41l4.95 4.95a1 1 0 0 0 1.41-1.41L13.41 12l4.95-4.95a1 1 0 0 0 0-1.41z"/></svg>
+</button>
+
+<script>
+const overlay = document.getElementById('overlay');
+const panel = document.getElementById('panel');
+const toggleBtn = document.getElementById('toggle-btn');
+const toggleOpen = document.getElementById('toggle-icon-open');
+const toggleClose = document.getElementById('toggle-icon-close');
+const closeBtn = document.getElementById('close-btn');
+const micBtn = document.getElementById('mic-btn');
+const statusText = document.getElementById('status-text');
+const commandText = document.getElementById('command-text');
+const waveBar = document.getElementById('wave-bar');
+const responseBox = document.getElementById('response-box');
+const speakIndicator = document.getElementById('speak-indicator');
+const eyeLeft = document.getElementById('eye-left');
+const eyeRight = document.getElementById('eye-right');
+const pupilLeft = document.getElementById('pupil-left');
+const pupilRight = document.getElementById('pupil-right');
+
+let isOpen = false;
+let isListening = false;
+let recognition = null;
+let waveInterval = null;
+let eyeFollow = null;
+let speechSynth = window.speechSynthesis;
+
+// ===== AÇMA/KAPAMA =====
+function openAssistant() {
+  isOpen = true;
+  overlay.style.display = 'block';
+  panel.style.display = 'block';
+  toggleBtn.classList.add('open');
+  toggleOpen.style.display = 'none';
+  toggleClose.style.display = 'block';
+  startEyeFollow();
+}
+
+function closeAssistant() {
+  isOpen = false;
+  overlay.style.display = 'none';
+  panel.style.display = 'none';
+  toggleBtn.classList.remove('open');
+  toggleOpen.style.display = 'block';
+  toggleClose.style.display = 'none';
+  if (isListening) stopListening();
+  stopEyeFollow();
+  if (speechSynth) speechSynth.cancel();
+}
+
+toggleBtn.addEventListener('click', () => isOpen ? closeAssistant() : openAssistant());
+closeBtn.addEventListener('click', closeAssistant);
+overlay.addEventListener('click', closeAssistant);
+
+// ===== GÖZ TAKİP =====
+function startEyeFollow() {
+  eyeFollow = setInterval(() => {
+    const px = (Math.random() - 0.5) * 10;
+    const py = (Math.random() - 0.5) * 6;
+    pupilLeft.style.transform = `translate(calc(-50% + ${px}px), calc(-50% + ${py}px))`;
+    pupilRight.style.transform = `translate(calc(-50% + ${px * 0.8}px), calc(-50% + ${py}px))`;
+  }, 1200);
+
+  document.addEventListener('mousemove', trackMouse);
+}
+
+function stopEyeFollow() {
+  clearInterval(eyeFollow);
+  document.removeEventListener('mousemove', trackMouse);
+}
+
+function trackMouse(e) {
+  if (!isOpen) return;
+  const rect = panel.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const dx = (e.clientX - cx) / window.innerWidth * 12;
+  const dy = (e.clientY - cy) / window.innerHeight * 8;
+  pupilLeft.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  pupilRight.style.transform = `translate(calc(-50% + ${dx * 0.9}px), calc(-50% + ${dy}px))`;
+}
+
+// ===== SES DALGASI ANİMASYONU =====
+function startWave() {
+  const bars = [document.getElementById('b1'), document.getElementById('b2'),
+    document.getElementById('b3'), document.getElementById('b4'),
+    document.getElementById('b5'), document.getElementById('b6'),
+    document.getElementById('b7')];
+  waveBar.classList.add('active');
+  waveInterval = setInterval(() => {
+    bars.forEach(b => {
+      b.style.height = (4 + Math.random() * 24) + 'px';
+    });
+  }, 100);
+}
+
+function stopWave() {
+  clearInterval(waveInterval);
+  waveBar.classList.remove('active');
+}
+
+// ===== KONUŞMA TANIMA =====
+function startListening() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    statusText.textContent = 'Tarayıcınız mikrofonu desteklemiyor';
+    return;
+  }
+
+  recognition = new SpeechRecognition();
+  recognition.lang = 'tr-TR';
+  recognition.interimResults = true;
+  recognition.continuous = false;
+
+  recognition.onstart = () => {
+    isListening = true;
+    statusText.textContent = 'Dinliyorum...';
+    commandText.textContent = '';
+    micBtn.classList.add('listening');
+    eyeLeft.classList.add('listening');
+    eyeRight.classList.add('listening');
+    eyeLeft.classList.remove('active');
+    eyeRight.classList.remove('active');
+    startWave();
+    responseBox.classList.remove('visible');
+    speakIndicator.classList.remove('visible');
+  };
+
+  recognition.onresult = (e) => {
+    const transcript = Array.from(e.results).map(r => r[0].transcript).join('');
+    commandText.textContent = transcript;
+  };
+
+  recognition.onend = () => {
+    stopListening();
+    const text = commandText.textContent.trim();
+    if (text) handleCommand(text);
+    else { statusText.textContent = 'Ses algılanamadı, tekrar deneyin'; }
+  };
+
+  recognition.onerror = (e) => {
+    stopListening();
+    statusText.textContent = 'Mikrofon hatası: ' + e.error;
+  };
+
+  recognition.start();
+}
+
+function stopListening() {
+  isListening = false;
+  if (recognition) { try { recognition.stop(); } catch(e) {} }
+  micBtn.classList.remove('listening');
+  eyeLeft.classList.remove('listening');
+  eyeRight.classList.remove('listening');
+  eyeLeft.classList.add('active');
+  eyeRight.classList.add('active');
+  stopWave();
+  statusText.textContent = 'İşleniyor...';
+}
+
+micBtn.addEventListener('click', () => {
+  if (isListening) { stopListening(); }
+  else { startListening(); }
+});
+
+// ===== KOMUT İŞLEME + AI CEVAP =====
+async function handleCommand(text) {
+  statusText.textContent = 'Yanıt hazırlanıyor...';
+  speakIndicator.classList.add('visible');
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: 'Sen kullanıcının ekranında çalışan sesli bir AI asistanısın. Kullanıcı sana sesle komutlar veriyor. Kısa, net ve Türkçe cevap ver. Maksimum 2-3 cümle. Gerekirse kullanıcıya hangi butona basacağını veya ne yapacağını söyle.',
+        messages: [{ role: 'user', content: text }]
+      })
+    });
+
+    const data = await res.json();
+    const reply = data.content?.[0]?.text || 'Cevap alınamadı.';
+
+    responseBox.textContent = reply;
+    responseBox.classList.add('visible');
+    speakIndicator.classList.remove('visible');
+    statusText.textContent = 'Hazır — Mikrofona basın';
+
+    // Sesli okuma
+    if (speechSynth) {
+      speechSynth.cancel();
+      const utterance = new SpeechSynthesisUtterance(reply);
+      utterance.lang = 'tr-TR';
+      utterance.rate = 0.95;
+      speechSynth.speak(utterance);
+    }
+
+  } catch (err) {
+    // API bağlı değilse demo yanıt
+    const demoReplies = {
+      default: 'Komutu aldım! Gerçek kullanımda bu yanıt Claude API üzerinden gelecek. Şu an demo moddasınız.'
+    };
+    const reply = demoReplies.default;
+    responseBox.textContent = `"${text}" — ${reply}`;
+    responseBox.classList.add('visible');
+    speakIndicator.classList.remove('visible');
+    statusText.textContent = 'Demo mod — API bağlı değil';
+
+    if (speechSynth) {
+      const utterance = new SpeechSynthesisUtterance(reply);
+      utterance.lang = 'tr-TR';
+      speechSynth.speak(utterance);
+    }
+  }
+}
+
+// Klavye kısayolu: Space ile mikrofon
+document.addEventListener('keydown', (e) => {
+  if (!isOpen) return;
+  if (e.code === 'Space' && e.target === document.body) {
+    e.preventDefault();
+    isListening ? stopListening() : startListening();
+  }
+  if (e.code === 'Escape') closeAssistant();
+});
+</script>
+</body>
+</html>
